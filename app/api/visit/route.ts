@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { COOLDOWN_MS, describeVisit, isBot, shouldAlert } from '../../../lib/visitAlert';
+import { siteForOrigin } from '../../../lib/visitSites';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,31 +19,65 @@ const seen = new Map<string, number>();
  */
 const SALT = createHash('sha256').update(`${process.pid}-${Date.now()}`).digest('hex');
 
-function visitorKey(ip: string, userAgent: string): string {
-  return createHash('sha256').update(`${SALT}:${ip}:${userAgent}`).digest('hex').slice(0, 16);
+function visitorKey(site: string, ip: string, userAgent: string): string {
+  // The site is part of the key so a visitor moving from the hub to the
+  // gallery is reported on both, while reloads of either stay quiet.
+  return createHash('sha256').update(`${SALT}:${site}:${ip}:${userAgent}`).digest('hex').slice(0, 16);
+}
+
+/**
+ * The other subdomains post here from their own origin. Echoing back only an
+ * allowed origin lets their beacons through without opening the route to
+ * every site on the web.
+ */
+function corsHeaders(origin: string | null): Record<string, string> {
+  if (!origin || !siteForOrigin(origin)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    Vary: 'Origin',
+  };
+}
+
+function reply(origin: string | null, body: Record<string, unknown>) {
+  return NextResponse.json(body, { headers: corsHeaders(origin) });
+}
+
+export function OPTIONS(request: Request) {
+  return new NextResponse(null, { status: 204, headers: corsHeaders(request.headers.get('origin')) });
 }
 
 export async function POST(request: Request) {
   const headers = request.headers;
+  const origin = headers.get('origin');
   const userAgent = headers.get('user-agent') ?? '';
   // Cheapest check first, and it keeps the filter observable without a topic.
-  if (isBot(userAgent)) return NextResponse.json({ ok: true, skipped: 'bot' });
+  if (isBot(userAgent)) return reply(origin, { ok: true, skipped: 'bot' });
+
+  const site = siteForOrigin(origin);
+  if (!site) return reply(origin, { ok: true, skipped: 'unknown site' });
 
   const topic = process.env.NTFY_TOPIC?.trim();
   // Without a topic there is nothing to notify, and that is not an error worth
   // failing a page view over.
-  if (!topic) return NextResponse.json({ ok: true, skipped: 'not configured' });
+  if (!topic) return reply(origin, { ok: true, skipped: 'not configured' });
 
   const ip =
     headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
     headers.get('x-real-ip') ??
     'unknown';
 
-  if (!shouldAlert(visitorKey(ip, userAgent), seen)) {
-    return NextResponse.json({ ok: true, skipped: 'cooldown' });
+  if (!shouldAlert(visitorKey(site.name, ip, userAgent), seen)) {
+    return reply(origin, { ok: true, skipped: 'cooldown' });
   }
 
-  const body = (await request.json().catch(() => ({}))) as { referrer?: string; path?: string };
+  // Beacons from other origins send text/plain to skip the CORS preflight, so
+  // parse the raw text rather than trusting the content type.
+  const body = (await request.text().then(JSON.parse).catch(() => ({}))) as {
+    referrer?: string;
+    path?: string;
+  };
 
   const message = describeVisit({
     referer: body.referrer || headers.get('referer'),
@@ -56,9 +91,9 @@ export async function POST(request: Request) {
     await fetch(`https://ntfy.sh/${topic}`, {
       method: 'POST',
       headers: {
-        Title: 'Portfolio visit',
+        Title: `${site.name} visit`,
         Tags: 'eyes',
-        Click: 'https://portfolio.thommyxay.com',
+        Click: site.url,
       },
       body: `${message}${body.path && body.path !== '/' ? ` · ${body.path}` : ''}`,
     });
@@ -66,5 +101,5 @@ export async function POST(request: Request) {
     // A notification that fails to send must never break the page.
   }
 
-  return NextResponse.json({ ok: true, cooldownMs: COOLDOWN_MS });
+  return reply(origin, { ok: true, cooldownMs: COOLDOWN_MS });
 }
