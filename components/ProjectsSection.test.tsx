@@ -19,4 +19,9 @@ describe('ProjectsSection', () => {
     render(<ProjectsSection />);
     expect(screen.getAllByTestId('project-card').length).toBeGreaterThan(0);
   });
+
+  it('gives the chess coach card the anchor the bio status links to', () => {
+    const { container } = render(<ProjectsSection />);
+    expect(container.querySelector('#chess-coach')).toHaveTextContent('AI Chess Coach');
+  });
 });

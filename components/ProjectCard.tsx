@@ -95,7 +95,7 @@ export function ProjectCard({ project }: Props) {
   );
 
   return (
-    <div data-testid="project-card">
+    <div id={project.id} className="project-card" data-testid="project-card">
 
       {/* ─── Desktop: full card ─── */}
       <div

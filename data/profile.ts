@@ -2,12 +2,14 @@ export const profile = {
   name: 'Thommy Xay',
   title: 'SOFTWARE ENGINEERING STUDENT · AI + FULL-STACK',
   bio: "I'm a software engineering student at UT Arlington (Class of 2027), based in the Dallas–Fort Worth area.\nI recently spent a summer building agentic AI systems as an AI/ML engineering intern at CVS Health, and I spend most of my time shipping fast, thoughtful full-stack web apps.\nMostly I just like taking complicated systems and making them feel simple.",
-  status: 'Building an AI project',
+  status: 'Building an AI chess coach',
+  /** id of the project card the status bubble scrolls to */
+  statusProjectId: 'chess-coach',
   funFacts: [
     'Photographer',
     'Gym "rat"',
     'Occasional racquet sport enjoyer',
-    'Hobby hopper — currently into firearms',
+    'Hobby hopper — currently into chess',
   ],
   github: 'https://github.com/thomstah',
   linkedin: 'https://www.linkedin.com/in/thommyxay/',

@@ -88,3 +88,22 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Status bubble links to a project card */
+.status-bubble { transition: background-color 0.2s ease; }
+.status-bubble:hover { background-color: #242424 !important; }
+
+/* Clear the fixed nav when a card is scrolled to by its anchor */
+.project-card { scroll-margin-top: 72px; }
+
+/* Brief glow on the card the status bubble jumped to */
+@keyframes card-arrive {
+  0%   { box-shadow: 0 0 0 2px rgba(134, 239, 172, 0.7); }
+  100% { box-shadow: 0 0 0 2px rgba(134, 239, 172, 0); }
+}
+
+.project-card:target > * { animation: card-arrive 1.6s ease-out 0.4s both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .project-card:target > * { animation: none; }
+}

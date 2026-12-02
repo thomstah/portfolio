@@ -1,4 +1,6 @@
 export interface Project {
+  /** Anchor for linking straight to this card, e.g. from the bio status. */
+  id?: string;
   title: string;
   description: string;
   tags: string[];
@@ -12,6 +14,13 @@ export interface Project {
 }
 
 export const projects: Project[] = [
+  {
+    id: 'chess-coach',
+    title: 'AI Chess Coach',
+    description:
+      "In progress. Imports my chess.com games, labels every move with Stockfish using a port of Lichess's formulas that reproduces its analysis exactly, and tags why each mistake happened. That drives daily puzzles drawn from 3.95M Lichess puzzles and my own blunders, plus Claude coaching that only cites engine-verified, legality-checked moves.",
+    tags: ['Python', 'FastAPI', 'Stockfish', 'python-chess', 'Anthropic Claude', 'SQLModel'],
+  },
   {
     title: 'Resume Studio',
     description:

@@ -49,8 +49,11 @@ export function BioSection() {
           <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: colors.surface }} />
           <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: colors.surface }} />
         </div>
-        {/* Discord-style custom status bubble */}
-        <div
+        {/* Discord-style custom status bubble — jumps to the project it names */}
+        <a
+          href={`#${profile.statusProjectId}`}
+          className="status-bubble"
+          data-testid="bio-status-link"
           style={{
             display:         'inline-flex',
             alignItems:      'center',
@@ -58,6 +61,7 @@ export function BioSection() {
             borderRadius:    '18px',
             padding:         '9px 15px',
             marginBottom:    '6px',
+            textDecoration:  'none',
           }}
         >
           <span
@@ -71,7 +75,7 @@ export function BioSection() {
           >
             {profile.status}…
           </span>
-        </div>
+        </a>
       </div>
       <h1
         style={{

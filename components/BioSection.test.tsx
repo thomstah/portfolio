@@ -29,4 +29,9 @@ describe('BioSection', () => {
     render(<BioSection />);
     expect(screen.getByTestId('bio-linkedin-link')).toBeInTheDocument();
   });
+
+  it('links the status to the project card it names', () => {
+    render(<BioSection />);
+    expect(screen.getByTestId('bio-status-link')).toHaveAttribute('href', '#chess-coach');
+  });
 });
