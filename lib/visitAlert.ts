@@ -67,12 +67,17 @@ function platformOf(userAgent: string): string {
  * personal data and adds nothing a location does not already say.
  */
 export function describeVisit(visit: {
+  ref?: string | null;
   referer?: string | null;
   userAgent?: string | null;
   city?: string | null;
   country?: string | null;
 }): string {
   const parts: string[] = [];
+
+  // A tag on a link I shared beats the referrer: it survives apps and browsers
+  // that strip the referrer, and it says which of my links did the work.
+  if (visit.ref) parts.push(`via ?ref=${visit.ref}`);
 
   if (visit.referer) {
     try {
@@ -92,4 +97,42 @@ export function describeVisit(visit: {
   }
 
   return parts.join(' · ');
+}
+
+/**
+ * The ?ref= tag from a link I shared, such as ?ref=resume or ?ref=linkedin.
+ * It is a label I chose, not something about the visitor, so it is kept only
+ * if it looks like one: a short word, nothing a stranger could smuggle into a
+ * notification.
+ */
+export function cleanRef(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const ref = raw.trim().toLowerCase();
+  return /^[a-z0-9_-]{1,40}$/.test(ref) ? ref : null;
+}
+
+/**
+ * The destination of a clicked link, as the beacon reports it. Only the
+ * characters a hostname and path need survive, so the text that reaches the
+ * phone is always a plain link description.
+ */
+export function cleanLabel(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[^a-zA-Z0-9._/@-]/g, '').slice(0, 80);
+}
+
+/**
+ * Clicks worth knowing about, because they say what a visitor came for. The
+ * list is closed: an unknown event is dropped rather than forwarded, so the
+ * route cannot be used to send arbitrary text to the topic.
+ */
+const EVENTS: Record<string, (label: string) => string | null> = {
+  email: () => 'clicked your email',
+  outbound: (label) => (label ? `opened ${label}` : null),
+  custom: (label) => (label ? `clicked ${label}` : null),
+};
+
+export function describeEvent(event: unknown, label: string): string | null {
+  if (typeof event !== 'string' || !Object.hasOwn(EVENTS, event)) return null;
+  return EVENTS[event](label);
 }

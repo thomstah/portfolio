@@ -1,6 +1,14 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { COOLDOWN_MS, describeVisit, isBot, shouldAlert } from '../../../lib/visitAlert';
+import {
+  COOLDOWN_MS,
+  cleanLabel,
+  cleanRef,
+  describeEvent,
+  describeVisit,
+  isBot,
+  shouldAlert,
+} from '../../../lib/visitAlert';
 import { siteForOrigin } from '../../../lib/visitSites';
 
 export const runtime = 'nodejs';
@@ -19,10 +27,12 @@ const seen = new Map<string, number>();
  */
 const SALT = createHash('sha256').update(`${process.pid}-${Date.now()}`).digest('hex');
 
-function visitorKey(site: string, ip: string, userAgent: string): string {
+function visitorKey(site: string, ip: string, userAgent: string, what = 'visit'): string {
   // The site is part of the key so a visitor moving from the hub to the
-  // gallery is reported on both, while reloads of either stay quiet.
-  return createHash('sha256').update(`${SALT}:${site}:${ip}:${userAgent}`).digest('hex').slice(0, 16);
+  // gallery is reported on both, while reloads of either stay quiet. `what`
+  // gives each click its own cooldown, so opening the repo after the page
+  // still arrives, while clicking it five times does not.
+  return createHash('sha256').update(`${SALT}:${site}:${what}:${ip}:${userAgent}`).digest('hex').slice(0, 16);
 }
 
 /**
@@ -68,34 +78,57 @@ export async function POST(request: Request) {
     headers.get('x-real-ip') ??
     'unknown';
 
-  if (!shouldAlert(visitorKey(site.name, ip, userAgent), seen)) {
-    return reply(origin, { ok: true, skipped: 'cooldown' });
-  }
-
   // Beacons from other origins send text/plain to skip the CORS preflight, so
   // parse the raw text rather than trusting the content type.
   const body = (await request.text().then(JSON.parse).catch(() => ({}))) as {
     referrer?: string;
     path?: string;
+    ref?: unknown;
+    event?: unknown;
+    label?: unknown;
   };
 
-  const message = describeVisit({
-    referer: body.referrer || headers.get('referer'),
-    userAgent,
-    // CloudFront adds these in front of Amplify; absent locally, which is fine.
-    city: headers.get('cloudfront-viewer-city'),
-    country: headers.get('cloudfront-viewer-country'),
-  });
+  let title = `${site.name} visit`;
+  let what = 'visit';
+  let message: string;
+
+  if (body.event !== undefined) {
+    const label = cleanLabel(body.label);
+    const action = describeEvent(body.event, label);
+    if (!action) return reply(origin, { ok: true, skipped: 'unknown event' });
+    title = `${site.name} click`;
+    what = `${String(body.event)}:${label}`;
+    message = action;
+  } else {
+    message = describeVisit({
+      ref: cleanRef(body.ref),
+      referer: body.referrer || headers.get('referer'),
+      userAgent,
+      // CloudFront adds these in front of Amplify; absent locally, which is fine.
+      city: headers.get('cloudfront-viewer-city'),
+      country: headers.get('cloudfront-viewer-country'),
+    });
+  }
+
+  if (!shouldAlert(visitorKey(site.name, ip, userAgent, what), seen)) {
+    return reply(origin, { ok: true, skipped: 'cooldown' });
+  }
+
+  const path = cleanLabel(body.path);
+  // A token makes the topic private: without it anyone who learns the topic
+  // name can subscribe and read every visitor's city and referrer.
+  const token = process.env.NTFY_TOKEN?.trim();
 
   try {
     await fetch(`https://ntfy.sh/${topic}`, {
       method: 'POST',
       headers: {
-        Title: `${site.name} visit`,
-        Tags: 'eyes',
+        Title: title,
+        Tags: what === 'visit' ? 'eyes' : 'point_right',
         Click: site.url,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: `${message}${body.path && body.path !== '/' ? ` · ${body.path}` : ''}`,
+      body: `${message}${path && path !== '/' ? ` · ${path}` : ''}`,
     });
   } catch {
     // A notification that fails to send must never break the page.

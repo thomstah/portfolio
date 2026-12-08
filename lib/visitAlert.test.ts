@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeVisit, isBot, shouldAlert } from './visitAlert';
+import { cleanLabel, cleanRef, describeEvent, describeVisit, isBot, shouldAlert } from './visitAlert';
 
 describe('isBot', () => {
   it.each([
@@ -86,11 +86,63 @@ describe('describeVisit', () => {
     expect(message).not.toContain('203.0.113');
   });
 
+  it('leads with the ref tag when the link was tagged', () => {
+    const message = describeVisit({ ref: 'resume', referer: 'https://www.linkedin.com/feed/' });
+    expect(message.startsWith('via ?ref=resume')).toBe(true);
+    expect(message).toContain('linkedin.com');
+  });
+
   it('reports the browser and platform in plain words', () => {
     const message = describeVisit({
       userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Version/17.5 Mobile Safari/604.1',
     });
     expect(message).toContain('Safari');
     expect(message).toContain('iPhone');
+  });
+});
+
+describe('cleanRef', () => {
+  it('keeps a short tag, lowercased', () => {
+    expect(cleanRef('LinkedIn')).toBe('linkedin');
+    expect(cleanRef('acme-corp_2026')).toBe('acme-corp_2026');
+  });
+
+  it('drops anything that is not a plain tag', () => {
+    expect(cleanRef(undefined)).toBeNull();
+    expect(cleanRef('')).toBeNull();
+    expect(cleanRef('<script>')).toBeNull();
+    expect(cleanRef('a b')).toBeNull();
+    expect(cleanRef('x'.repeat(41))).toBeNull();
+    expect(cleanRef(42)).toBeNull();
+  });
+});
+
+describe('cleanLabel', () => {
+  it('keeps a link destination', () => {
+    expect(cleanLabel('github.com/thomstah/resume-studio')).toBe('github.com/thomstah/resume-studio');
+  });
+
+  it('strips characters that do not belong and caps the length', () => {
+    expect(cleanLabel('a\nb<c>')).toBe('abc');
+    expect(cleanLabel('y'.repeat(200))).toHaveLength(80);
+    expect(cleanLabel(null)).toBe('');
+  });
+});
+
+describe('describeEvent', () => {
+  it('describes each known event in plain words', () => {
+    expect(describeEvent('email', '')).toBe('clicked your email');
+    expect(describeEvent('outbound', 'github.com/thomstah')).toBe('opened github.com/thomstah');
+    expect(describeEvent('custom', 'resume')).toBe('clicked resume');
+  });
+
+  it('rejects events it does not know, so the route cannot be used as a relay', () => {
+    expect(describeEvent('anything', 'x')).toBeNull();
+    expect(describeEvent(undefined, 'x')).toBeNull();
+  });
+
+  it('needs a label for events that are about a destination', () => {
+    expect(describeEvent('outbound', '')).toBeNull();
+    expect(describeEvent('custom', '')).toBeNull();
   });
 });
